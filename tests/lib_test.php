@@ -179,6 +179,66 @@ final class lib_test extends \advanced_testcase {
     }
 
     /**
+     * Test the course and enrolment date placeholders render date-only and date-time variants.
+     * @covers ::update_emailvars
+     * @return void
+     */
+    public function test_pulse_date_placeholders(): void {
+        global $DB;
+
+        $coursestart = make_timestamp(2026, 9, 17, 14, 30);
+        $courseend = make_timestamp(2026, 12, 18, 16, 45);
+        $enrolstart = make_timestamp(2026, 10, 1, 9, 15);
+        $enrolend = make_timestamp(2026, 11, 30, 18, 0);
+
+        $course = $this->getDataGenerator()->create_course(['startdate' => $coursestart, 'enddate' => $courseend]);
+        $user = $this->getDataGenerator()->create_and_enrol($course, 'student', null, 'manual', $enrolstart, $enrolend);
+        $sender = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+
+        $templatetext = "{Course_Startdate}|{Course_Enddate}|{Course_Startdatetime}|{Course_Enddatetime}|"
+            . "{Enrolment_Startdate}|{Enrolment_Enddate}|{Enrolment_Startdatetime}|{Enrolment_Enddatetime}";
+        [$subject, $template] = \mod_pulse\helper::update_emailvars(
+            $templatetext,
+            '',
+            $course,
+            $user,
+            $this->cm,
+            $sender
+        );
+
+        $expected = implode('|', [
+            userdate($coursestart, get_string('strftimedate', 'langconfig')),
+            userdate($courseend, get_string('strftimedate', 'langconfig')),
+            userdate($coursestart),
+            userdate($courseend),
+            userdate($enrolstart, get_string('strftimedatefullshort', 'langconfig')),
+            userdate($enrolend, get_string('strftimedatefullshort', 'langconfig')),
+            userdate($enrolstart, get_string('strftimedatetimeshort', 'langconfig')),
+            userdate($enrolend, get_string('strftimedatetimeshort', 'langconfig')),
+        ]);
+        $this->assertEquals($expected, $template);
+
+        // Date-only placeholders must not contain the time of day.
+        [$datesonly] = explode('|', $template, 3);
+        $this->assertStringNotContainsString('2:30', $datesonly);
+
+        // Empty course dates render blank, missing enrolment end date renders the placeholder string.
+        $DB->set_field('course', 'enddate', 0, ['id' => $course->id]);
+        $DB->set_field('user_enrolments', 'timeend', 0, ['userid' => $user->id]);
+        $course = get_course($course->id);
+        [$subject, $template] = \mod_pulse\helper::update_emailvars(
+            "{Course_Enddate}|{Course_Enddatetime}|{Enrolment_Enddate}|{Enrolment_Enddatetime}",
+            '',
+            $course,
+            $user,
+            $this->cm,
+            $sender
+        );
+        $empty = get_string('enrolmentemptyenddate', 'mod_pulse');
+        $this->assertEquals("||{$empty}|{$empty}", $template);
+    }
+
+    /**
      * Send messages.
      * @covers ::pulse_cron_task
      * @return void
