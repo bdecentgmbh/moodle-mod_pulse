@@ -223,12 +223,20 @@ class pulse_email_vars {
         if (empty($var)) {
             return;
         }
+        $var = (array) $var;
+        // Date-only variants of the start and end date, the original timestamp is kept for the date-time variants.
+        foreach (['startdate', 'enddate'] as $datekey) {
+            if (isset($var[$datekey]) && is_numeric($var[$datekey])) {
+                $var[$datekey . 'time'] = $var[$datekey] ? userdate($var[$datekey]) : '';
+                $var[$datekey] = $var[$datekey] ? userdate($var[$datekey], get_string('strftimedate', 'langconfig')) : '';
+            }
+        }
         // Update the timestamp to user readable time.
         array_walk($var, function (&$value, $key) {
 
             if (
                 is_numeric($value) && in_array(strtolower($key), [
-                    'timecreated', 'timemodified', 'startdate', 'enddate', 'firstaccess',
+                    'timecreated', 'timemodified', 'firstaccess',
                     'lastaccess', 'lastlogin', 'currentlogin', 'timecreated', 'starttime', 'endtime',
                 ])
             ) {
@@ -501,8 +509,15 @@ class pulse_email_vars {
         $emptystartdate = get_string('enrolmentemptystartdate', 'mod_pulse');
         $emptyenddate = get_string('enrolmentemptyenddate', 'mod_pulse');
 
+        $emptydates = (object) [
+            'startdate' => $emptystartdate,
+            'enddate' => $emptyenddate,
+            'startdatetime' => $emptystartdate,
+            'enddatetime' => $emptyenddate,
+        ];
+
         if (empty($this->course) || empty($this->user)) {
-            return (object) ['startdate' => $emptystartdate, 'enddate' => $emptyenddate];
+            return $emptydates;
         }
         require_once($CFG->dirroot . '/enrol/locallib.php');
 
@@ -522,17 +537,23 @@ class pulse_email_vars {
                 $this->pulse
             );
 
+            $datefmt = get_string('strftimedatefullshort', 'langconfig');
+            $datetimefmt = get_string('strftimedatetimeshort', 'langconfig');
             return (object) [
                 'progress' => round($progress) . '%',
                 'courseduedate' => $courseduedate,
                 'status' => ($firstinstance->status == 1) ? get_string('suspended', 'mod_pulse') : get_string('active'),
                 'startdate' => $firstinstance->timestart
-                    ? userdate($firstinstance->timestart, get_string('strftimedatetimeshort', 'langconfig')) : $emptystartdate,
+                    ? userdate($firstinstance->timestart, $datefmt) : $emptystartdate,
                 'enddate' => $firstinstance->timeend
-                    ? userdate($firstinstance->timeend, get_string('strftimedatetimeshort', 'langconfig')) : $emptyenddate,
+                    ? userdate($firstinstance->timeend, $datefmt) : $emptyenddate,
+                'startdatetime' => $firstinstance->timestart
+                    ? userdate($firstinstance->timestart, $datetimefmt) : $emptystartdate,
+                'enddatetime' => $firstinstance->timeend
+                    ? userdate($firstinstance->timeend, $datetimefmt) : $emptyenddate,
             ];
         }
-        return (object) ['startdate' => $emptystartdate, 'enddate' => $emptyenddate];
+        return $emptydates;
     }
 
     /**
@@ -599,7 +620,7 @@ class pulse_email_vars {
             $coursefields = [
                 'fullname', 'shortname', 'summary', 'summaryplain', 'courseurl',
                 'fullname_linked', 'shortname_linked', 'startdate',
-                'enddate', 'id', 'category', 'idnumber', 'format', 'visible',
+                'enddate', 'startdatetime', 'enddatetime', 'id', 'category', 'idnumber', 'format', 'visible',
                 'groupmode', 'groupmodeforce', 'defaultgroupingid', 'lang', 'calendartype', 'theme', 'timecreated',
                 'timemodified', 'enablecompletion',
             ];
@@ -678,7 +699,8 @@ class pulse_email_vars {
     public static function enrolement_data_fields() {
         return [
             // Sender information fields .
-            'Enrolment_Status', 'Enrolment_Progress', 'Enrolment_Startdate', 'Enrolment_Enddate', 'Enrolment_Courseduedate',
+            'Enrolment_Status', 'Enrolment_Progress', 'Enrolment_Startdate', 'Enrolment_Enddate',
+            'Enrolment_Startdatetime', 'Enrolment_Enddatetime', 'Enrolment_Courseduedate',
         ];
     }
 
