@@ -200,5 +200,16 @@ function xmldb_pulse_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2024122701, 'pulse');
     }
 
+    if ($oldversion < 2026112500) {
+        // The users per task limit is stored as mod_pulse/tasklimituser, as in Pulse Pro (it was mod_pulse/schedulecount).
+        $limit = get_config('mod_pulse', 'schedulecount');
+        if ($limit !== false && get_config('mod_pulse', 'tasklimituser') === false) {
+            set_config('tasklimituser', $limit, 'mod_pulse');
+        }
+        unset_config('schedulecount', 'mod_pulse');
+
+        upgrade_mod_savepoint(true, 2026112500, 'pulse');
+    }
+
     return true;
 }

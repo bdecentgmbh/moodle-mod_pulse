@@ -90,7 +90,7 @@ class availability extends \core\task\adhoc_task {
         $modulecontext = \mod_pulse_context_module::create_instance_fromrecord($instance->context);
 
         $cap = 'mod/pulse:notifyuser';
-        $limit = get_config('mod_pulse', 'schedulecount');
+        $limit = get_config('mod_pulse', 'tasklimituser');
         $limit = (!empty($limit)) ? $limit : 100;
 
         $alreadyenabled[] = ' u.id NOT IN (
