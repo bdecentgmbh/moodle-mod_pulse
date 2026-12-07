@@ -261,6 +261,15 @@ class pulse_email_vars {
     }
 
     /**
+     * Placeholders whose values are URLs, so they can appear URL-encoded in links.
+     *
+     * @return array
+     */
+    public static function url_placeholders(): array {
+        return ['siteurl', 'courseurl', 'linkurl', 'Course_Courseurl', 'Site_Siteurl', 'Mod_Url'];
+    }
+
+    /**
      * Set up all the methods that can be called and used for substitution var in email templates.
      *
      * @return array

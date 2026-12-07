@@ -290,7 +290,7 @@ class sendinvitation extends \core\task\adhoc_task {
         $roles = $DB->get_records_sql($rolesql, ['capability' => 'mod/pulse:sender']);
         $roles = array_column($roles, 'roleid');
 
-        [$roleinsql, $roleinparams] = $DB->get_in_or_equal($roles);
+        [$roleinsql, $roleinparams] = $DB->get_in_or_equal($roles, SQL_PARAMS_QM, 'param', true, 0);
         $contextid = \context_course::instance($courseid)->id;
         $usersql = "SELECT eu1_u.*, ra.*
         FROM {user} eu1_u

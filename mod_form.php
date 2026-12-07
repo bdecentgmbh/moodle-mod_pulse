@@ -155,9 +155,8 @@ class mod_pulse_mod_form extends moodleform_mod {
         $mform->setType('boxtype', PARAM_TEXT);
         $mform->hideIf('boxtype', 'displaymode', 'neq', 1);
 
-        // Preset Icon.
-        $theme = \theme_config::load($PAGE->theme->name);
-        $faiconsystem = \core\output\icon_system_fontawesome::instance($theme->get_icon_system());
+        // Preset Icon. The list uses the FontAwesome icon names, also with themes that use another icon system.
+        $faiconsystem = \core\output\icon_system::instance(\core\output\icon_system::FONTAWESOME);
         $iconlist = $faiconsystem->get_core_icon_map();
         array_unshift($iconlist, '');
         $mform->addElement('autocomplete', 'boxicon', get_string('boxicon', 'pulse'), $iconlist);
@@ -187,9 +186,9 @@ class mod_pulse_mod_form extends moodleform_mod {
 
         $suffix = $this->get_suffix();
 
-        $mform->addElement('checkbox', 'completionwhenavailable' . $suffix, get_string('completewhenavaialble', 'pulse'));
+        $mform->addElement('checkbox', 'completionwhenavailable' . $suffix, get_string('completewhenavailable', 'pulse'));
         $mform->setDefault('completionwhenavailable'  . $suffix, 0);
-        $mform->addHelpButton('completionwhenavailable'  . $suffix, 'completewhenavaialble', 'mod_pulse');
+        $mform->addHelpButton('completionwhenavailable'  . $suffix, 'completewhenavailable', 'mod_pulse');
 
         $mform->addElement('checkbox', 'completionself' . $suffix, get_string('completionself', 'pulse'));
         $mform->setDefault('completionself' . $suffix, 0);

@@ -224,7 +224,7 @@ class notification {
                 WHERE rc.capability = :capability ";
         $roles = $DB->get_records_sql($rolesql, ['capability' => 'mod/pulse:notifyuser']);
         $roles = array_column($roles, 'roleid');
-        [$roleinsql, $roleinparams] = $DB->get_in_or_equal($roles, SQL_PARAMS_NAMED, 'roleins');
+        [$roleinsql, $roleinparams] = $DB->get_in_or_equal($roles, SQL_PARAMS_NAMED, 'roleins', true, 0);
 
         $contextlevel = explode('/', $this->instance->context->path);
         [$insql, $inparams] = $DB->get_in_or_equal(array_filter($contextlevel), SQL_PARAMS_NAMED, 'ins');

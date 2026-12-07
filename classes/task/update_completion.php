@@ -71,7 +71,7 @@ class update_completion extends \core\task\scheduled_task {
         $roles = $DB->get_records_sql($rolesql, ['capability' => 'mod/pulse:notifyuser']);
         $roles = array_column($roles, 'roleid');
 
-        [$roleinsql, $roleinparams] = $DB->get_in_or_equal($roles);
+        [$roleinsql, $roleinparams] = $DB->get_in_or_equal($roles, SQL_PARAMS_QM, 'param', true, 0);
 
         $sql = "SELECT nt.id as nid, nt.*, '' as pulseend, cm.id as cmid, cm.*, md.id as mid,
         ctx.id as contextid, ctx.*, cu.id as courseid, cu.*

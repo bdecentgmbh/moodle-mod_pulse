@@ -68,12 +68,22 @@ class helper {
         require_once($CFG->dirroot . '/mod/pulse/lib/vars.php');
         require_once($CFG->dirroot . '/user/profile/lib.php');
 
+        // Decode URL-encoded pulse placeholders: the editor stores href="{courseurl}" as href="%7Bcourseurl%7D".
+        if (!empty($templatetext)) {
+            $urlnames = array_map(function ($n) {
+                return preg_quote($n, '/');
+            }, pulse_email_vars::url_placeholders());
+            $templatetext = preg_replace('/(%7B)(' . implode('|', $urlnames) . ')(%7D)/i', '{$2}', $templatetext);
+        }
+
         // Load user profile field data.
         $newuser = (object) ['id' => !empty($user->id) ? $user->id : $USER->id];
         profile_load_data($newuser);
         // Make the profile custom field data to separate element of the user object.
+        // Make the profile field keys to lower case (the placeholders are looked up in lower case) and remove
+        // the 'profile_field_' prefix.
         $newuserkeys = array_map(function ($value) {
-            return str_replace('profile_field_', '', $value);
+            return strtolower(str_replace('profile_field_', '', $value));
         }, array_keys((array) $newuser));
 
         $user->profilefield = (object) array_combine($newuserkeys, (array) $newuser);

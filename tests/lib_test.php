@@ -155,6 +155,23 @@ final class lib_test extends \advanced_testcase {
     }
 
     /**
+     * Test the support user sends when no role has the sender capability (GitHub #43).
+     * @covers \mod_pulse\task\sendinvitation::get_sender
+     * @return void
+     */
+    public function test_course_sender_without_sender_roles(): void {
+        global $DB;
+        $user = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+        $DB->delete_records('role_capabilities', ['capability' => 'mod/pulse:sender']);
+
+        $contacts = \mod_pulse\task\sendinvitation::get_sender($this->course->id);
+        $this->assertEmpty($contacts);
+        $sender = \mod_pulse\task\sendinvitation::find_user_sender($contacts, $user->id);
+        $this->assertEquals(\core_user::get_support_user()->id, $sender->id);
+    }
+
+    /**
      * Test pulse email placeholder filters function.
      * @covers ::update_emailvars
      * @return void
@@ -236,6 +253,49 @@ final class lib_test extends \advanced_testcase {
         );
         $empty = get_string('enrolmentemptyenddate', 'mod_pulse');
         $this->assertEquals("||{$empty}|{$empty}", $template);
+    }
+
+    /**
+     * Test URL placeholders are replaced also when the editor stored them URL-encoded in a link.
+     * @covers \mod_pulse\helper::update_emailvars
+     * @return void
+     */
+    public function test_pulse_url_placeholder_in_link(): void {
+        $user = $this->getDataGenerator()->create_user();
+        [, $template] = \mod_pulse\helper::update_emailvars(
+            '<a href="%7Bcourseurl%7D">Course</a>',
+            '',
+            $this->course,
+            $user,
+            $this->cm,
+            $user
+        );
+        $courseurl = new \moodle_url('/course/view.php', ['id' => $this->course->id]);
+        $this->assertStringContainsString('href="' . $courseurl->out(false) . '"', $template);
+    }
+
+    /**
+     * Test the completion records stay while the user is still enrolled with another method.
+     * @covers \mod_pulse\eventobserver::user_enrolment_deleted
+     * @return void
+     */
+    public function test_user_enrolment_deleted_other_enrolment(): void {
+        global $DB;
+        $user = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $selfplugin = enrol_get_plugin('self');
+        $selfinstance = $DB->get_record('enrol', ['courseid' => $this->course->id, 'enrol' => 'self'], '*', MUST_EXIST);
+        $selfplugin->enrol_user($selfinstance, $user->id);
+        $record = ['userid' => $user->id, 'pulseid' => $this->module->id, 'selfcompletion' => 1, 'timemodified' => time()];
+        $DB->insert_record('pulse_completion', $record);
+
+        // Removing one of two enrolments keeps the records.
+        $selfplugin->unenrol_user($selfinstance, $user->id);
+        $this->assertTrue($DB->record_exists('pulse_completion', ['userid' => $user->id, 'pulseid' => $this->module->id]));
+
+        // Removing the last enrolment deletes them.
+        $manualinstance = $DB->get_record('enrol', ['courseid' => $this->course->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+        enrol_get_plugin('manual')->unenrol_user($manualinstance, $user->id);
+        $this->assertFalse($DB->record_exists('pulse_completion', ['userid' => $user->id, 'pulseid' => $this->module->id]));
     }
 
     /**

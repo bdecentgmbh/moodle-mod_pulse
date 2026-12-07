@@ -381,22 +381,12 @@ function pulse_get_completion_state($course, $cm, $userid, $type, $pulse = null,
         $completion = $DB->get_record('pulse_completion', ['userid' => $userid, 'pulseid' => $pulse->id]);
     }
     $status = $type;
-    // Module availablity completion for student.
+    // Module availability completion for student.
     if ($pulse->completionavailable) {
-        if ($modinfo == null) {
-            $modinfo = get_fast_modinfo($course->id, $userid);
-            $cm = $modinfo->get_cm($cm->id);
-            $isvisble = $cm->uservisible;
-        } else {
-            $cm = $modinfo->get_cm($cm->id);
-            $info = new \core_availability\info_module($cm);
-            $str = '';
-            // Get section info for cm.
-            // Check section is accessable by user.
-            $section = $cm->get_section_info();
-            $sectioninfo = new \core_availability\info_section($section);
-            $isvisble = \mod_pulse\helper::pulse_mod_uservisible($cm, $userid, $sectioninfo, $modinfo, $info);
-        }
+        // Check the module is visible to the user or not.
+        $usermodinfo = get_fast_modinfo($course->id, $userid);
+        $usercm = $usermodinfo->get_cm($cm->id);
+        $isvisble = $usercm->uservisible;
         if ($isvisble) {
             $status = COMPLETION_COMPLETE;
         } else {
@@ -482,6 +472,18 @@ function mod_pulse_cm_info_view(cm_info $cm) {
     $pulse = $DB->get_record('pulse', ['id' => $cm->instance]);
     $content = $cm->get_formatted_content();
     $course = $cm->get_course();
+
+    // Update the completion status to unknown if the module is available and user is student.
+    if (!empty($pulse->completionavailable) && \mod_pulse\helper::pulse_user_isstudent($cm->id)) {
+        $completioninfo = new \completion_info($course);
+        if ($completioninfo->is_enabled($cm)) {
+            $current = $completioninfo->get_data($cm, false, $USER->id);
+            if ($current->completionstate == COMPLETION_INCOMPLETE) {
+                $completioninfo->update_state($cm, COMPLETION_UNKNOWN, $USER->id);
+            }
+        }
+    }
+
     $senderdata = \mod_pulse\task\sendinvitation::get_sender($course->id, $cm->context->id);
     $sender = \mod_pulse\task\sendinvitation::find_user_sender($senderdata, $USER->id);
     $user = clone $USER; // Prevent the cache issues.
