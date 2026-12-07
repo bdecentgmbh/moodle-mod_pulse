@@ -54,8 +54,7 @@ Feature: Preset create pulse with custom params.
     And I should see "Welcome Message" in the ".modal-header .modal-title" "css_element"
     And I set the field with xpath "//div[@class='preset-config-params']//input[@id='id_name']" to "Customize preset"
     And I press "Apply and Customize"
-    And I wait "3" seconds
-    Then ".modal-body" "css_element" should not be visible
+    And I wait until ".modal-body" "css_element" does not exist
     Then the field "id_name" matches value "Customize preset"
     And I set the field "id_introeditor" to "Pulse created using apply and customize - custom value"
     And I press "Save and return to course"
