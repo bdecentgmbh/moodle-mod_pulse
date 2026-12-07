@@ -64,7 +64,11 @@ class external extends \core_external\external_api {
         ]);
 
         $context = \context::instance_by_id($params['contextid']);
-        self::validate_context($context);
+        // The fragment API (Apply and customize) has validated the context already and started the output,
+        // so require_login() must not run again there.
+        if ($pageparams === null) {
+            self::validate_context($context);
+        }
         // The course comes from the context, never from the form data.
         $coursecontext = $context->get_course_context(false);
         if (!$coursecontext || $coursecontext->instanceid == SITEID) {
