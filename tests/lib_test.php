@@ -360,6 +360,37 @@ final class lib_test extends \advanced_testcase {
             $this->assertCount(1, $messages);
         }
     }
+
+    /**
+     * Test the user placeholders render dates and the language readable.
+     * @covers ::update_emailvars
+     * @return void
+     */
+    public function test_pulse_user_placeholders_readable(): void {
+        global $DB;
+
+        $firstaccess = make_timestamp(2026, 4, 20, 8, 15);
+        $user = $this->getDataGenerator()->create_user(['lang' => 'en']);
+        $DB->set_field('user', 'firstaccess', $firstaccess, ['id' => $user->id]);
+        $user = \core_user::get_user($user->id);
+        $sender = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+
+        $templatetext = "{User_Firstaccess}|{User_Lang}";
+        $language = get_string_manager()->get_list_of_translations()['en'];
+        $expected = implode('|', [userdate($firstaccess), $language]);
+
+        [$subject, $template] = \mod_pulse\helper::update_emailvars(
+            $templatetext,
+            '',
+            $this->course,
+            $user,
+            $this->cm,
+            $sender
+        );
+        $this->assertEquals($expected, $template);
+        // The record of the caller keeps the timestamp.
+        $this->assertEquals($firstaccess, $user->firstaccess);
+    }
 }
 
 /**

@@ -165,8 +165,9 @@ class pulse_email_vars {
     public function __construct($user, $course, $sender, $pulse, $condition = null, $type = 'notification') {
         global $CFG, $USER;
 
-        $newuser = !empty($user->id) ? $user : $USER;
+        // Convert first: the conversion returns a converted copy, so the user must be picked from the converted record.
         self::convert_varstime_format($user);
+        $newuser = !empty($user->id) ? $user : $USER;
         $this->user =& $newuser;
 
         $this->sender =& $sender;
@@ -216,6 +217,8 @@ class pulse_email_vars {
 
     /**
      * Converts specific timestamp values in an array to user-readable time format.
+     *
+     * The variable is replaced by a converted copy, the record passed in by the caller is not modified.
      *
      * @param stdclass $var The array containing timestamp values to be converted.
      */
