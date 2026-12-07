@@ -543,7 +543,8 @@ function mod_pulse_output_fragment_get_preset_preview(array $args): ?string {
     }
 
     $presetid = $args['presetid'];
-    $courseid = $args['courseid'];
+    // The course of the context, not the one the client sends.
+    $courseid = $context->get_course_context()->instanceid;
     $sectionid = $args['section'];
     $preset = new \mod_pulse\preset($presetid, $courseid, $context, $sectionid);
 

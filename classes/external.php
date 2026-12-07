@@ -57,7 +57,7 @@ class external extends \external_api {
      * @return string
      */
     public static function apply_presets(int $contextid, string $formdata, $pageparams = null) {
-        global $PAGE;
+        global $DB;
 
         $params = self::validate_parameters(self::apply_presets_parameters(), [
             'contextid' => $contextid,
@@ -65,10 +65,22 @@ class external extends \external_api {
         ]);
 
         $context = \context::instance_by_id($params['contextid']);
-        require_capability('mod/pulse:addinstance', $context);
-        $PAGE->set_context($context);
+        self::validate_context($context);
+        // The course comes from the context, never from the form data.
+        $coursecontext = $context->get_course_context(false);
+        if (!$coursecontext || $coursecontext->instanceid == SITEID) {
+            throw new \moodle_exception('invalidcontext');
+        }
+        require_capability('moodle/course:manageactivities', $coursecontext);
+        require_capability('mod/pulse:addinstance', $coursecontext);
 
         parse_str($params['formdata'], $data);
+        $data['courseid'] = (int) $coursecontext->instanceid;
+
+        $presetid = clean_param($data['presetid'] ?? 0, PARAM_INT);
+        if (!$DB->record_exists('pulse_presets', ['id' => $presetid, 'status' => 1])) {
+            throw new \moodle_exception('invalidrecord', 'error', '', 'pulse_presets');
+        }
         foreach ($data as $key => $value) {
             if (strpos($key, 'preseteditor_') !== false) {
                 $newkey = str_replace('preseteditor_', '', $key);
@@ -77,7 +89,7 @@ class external extends \external_api {
             }
         }
 
-        $preset = new \mod_pulse\preset($data['presetid'], $data['courseid'], $context);
+        $preset = new \mod_pulse\preset($presetid, $data['courseid'], $context);
         if ($pageparams !== null) {
             parse_str($pageparams, $modparams);
             $preset->set_modformdata($modparams);
