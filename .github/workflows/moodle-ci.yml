@@ -114,6 +114,16 @@ jobs:
         if: ${{ always() }}
         run: moodle-plugin-ci phpunit
 
+      - name: PHPUnit tests of the addons
+        if: ${{ always() }}
+        working-directory: moodle
+        run: |
+          # moodle-plugin-ci only runs mod/pulse/tests. The tests of the addons are separate suites, one per
+          # subplugin, in the phpunit.xml of Moodle.
+          suites=$(grep -oE 'testsuite name="pulseaddon_[a-z0-9_]+_testsuite"' phpunit.xml | cut -d'"' -f2 | paste -sd, -)
+          echo "Running the suites: $suites"
+          vendor/bin/phpunit --testsuite "$suites"
+
       - name: Behat features
         if: ${{ always() }}
         run: moodle-plugin-ci behat --profile chrome
