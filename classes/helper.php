@@ -806,4 +806,33 @@ class helper {
 
         return '';
     }
+
+    /**
+     * Returns the SQL condition for the last access filter of the user tables.
+     *
+     * Moodle 5.3 moved user_get_user_lastaccess_sql() and user_get_course_lastaccess_sql() to \core\user and
+     * deprecated them; Moodle 4.5 to 5.2 only have the functions.
+     *
+     * @param string $type 'user' for the last access to the site, 'course' for the last access to the course.
+     * @param int|null $accesssince Timestamp of the last access to filter by.
+     * @param string $tableprefix Alias of the user or user_lastaccess table.
+     * @param bool $haveaccessed Whether to match the users who have accessed since then.
+     * @return string
+     */
+    public static function lastaccess_sql(
+        string $type,
+        ?int $accesssince,
+        string $tableprefix,
+        bool $haveaccessed = false
+    ): string {
+        global $CFG;
+
+        $method = "get_{$type}_lastaccess_sql";
+        if (method_exists(\core\user::class, $method)) {
+            return \core\user::$method($accesssince, $tableprefix, $haveaccessed);
+        }
+        require_once($CFG->dirroot . '/user/lib.php');
+        $function = "user_get_{$type}_lastaccess_sql";
+        return $function($accesssince, $tableprefix, $haveaccessed);
+    }
 }
