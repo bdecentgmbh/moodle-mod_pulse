@@ -858,21 +858,24 @@ class preset extends \moodleform {
      */
     public static function pulse_create_presets($presets = [], $pro = false) {
         global $DB, $CFG;
-        if (!isloggedin() || isguestuser()) {
-            return [];
-        }
+
         $fs = get_file_storage();
         if (empty($presets)) {
             $presets = self::pulse_free_presets();
         }
         foreach ($presets as $key => $preset) {
             $sql = "SELECT id FROM {pulse_presets} WHERE " . $DB->sql_like('title', ':title');
-            if ($DB->record_exists_sql($sql, ['title' => $preset['title']])) {
-                continue;
-            }
+            $existingid = $DB->get_field_sql($sql, ['title' => $preset['title']]);
             $file = $preset['preset_template'];
-            $preset['preset_template'] = file_get_unused_draft_itemid();
-            $presetid = $DB->insert_record('pulse_presets', $preset);
+
+            if ($existingid) {
+                $presetid = $existingid;
+            } else {
+                // The field only holds a draft item id. Installations and upgrades on the command line have no user
+                // for a draft area, and the files are stored under the preset id anyway.
+                $preset['preset_template'] = (isloggedin() && !isguestuser()) ? file_get_unused_draft_itemid() : 0;
+                $presetid = $DB->insert_record('pulse_presets', $preset);
+            }
 
             $filerecord = new stdClass();
             $filerecord->component = 'mod_pulse';
@@ -897,9 +900,14 @@ class preset extends \moodleform {
                 } else {
                     $backuppath = $CFG->dirroot . "/mod/pulse/assets/$file";
                 }
-                $fs->create_file_from_pathname($filerecord, $backuppath);
+                if (file_exists($backuppath)) {
+                    $fs->create_file_from_pathname($filerecord, $backuppath);
+                }
             }
-            $created[] = $presetid;
+
+            if (!$existingid) {
+                $created[] = $presetid;
+            }
         }
         return (isset($created)) ? $created : [];
     }
