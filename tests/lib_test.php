@@ -296,6 +296,28 @@ final class lib_test extends \advanced_testcase {
     }
 
     /**
+     * Test the invitations return to the cron user after each recipient (GitHub #72, #60).
+     *
+     * @covers \mod_pulse\task\sendinvitation::send_notification
+     * @return void
+     */
+    public function test_pulse_sending_restores_user(): void {
+        global $USER;
+        $this->getDataGenerator()->create_and_enrol($this->course, 'student', ['username' => 'student1']);
+        $this->getDataGenerator()->create_and_enrol($this->course, 'student', ['username' => 'student2']);
+        $adminid = $USER->id;
+        // Mark the students as available, invitations are only sent to available users.
+        (new \pulseaddon_availability\task\availabletime())->execute();
+        \phpunit_util::run_all_adhoc_tasks();
+
+        $task = $this->send_message();
+
+        $this->assertCount(2, $task['messages']);
+        // The placeholders of the next recipient must not be built as the previous recipient.
+        $this->assertEquals($adminid, $USER->id);
+    }
+
+    /**
      * test_pulse_different_message
      * @covers ::pulse_different_message
      * @return void
