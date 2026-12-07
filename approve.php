@@ -37,14 +37,14 @@ if (!$cm) {
     throw new moodle_exception('invalidcoursemodule');
 }
 
-$pulse = $DB->get_record('pulse', ['id' => $cm->instance]);
 $course = get_course($cm->course);
+require_login($course, true, $cm);
+
+$pulse = $DB->get_record('pulse', ['id' => $cm->instance]);
 $PAGE->set_course($course);
 $PAGE->set_cm($cm);
 $PAGE->set_context($modulecontext);
 $PAGE->set_heading(get_string('approveuser', 'pulse', ['course' => $course->fullname]));
-
-require_login();
 
 // List of approval roles selected in pulse module.
 $approvalroles = $pulse->completionapprovalroles;
@@ -60,6 +60,19 @@ if ($action != 'selfcomplete') {
 // Validate session key before processing any state-changing action.
 if (in_array($action, ['approve', 'decline', 'selfcomplete'])) {
     require_sesskey();
+}
+
+// Approval and decline only for participants of this course.
+if (in_array($action, ['approve', 'decline']) && (!$userid || !is_enrolled(context_course::instance($course->id), $userid))) {
+    throw new moodle_exception('invaliduser');
+}
+
+// Self-completion only by the current user, and only when the activity offers it.
+if ($action == 'selfcomplete') {
+    require_capability('mod/pulse:view', $modulecontext);
+    if (empty($pulse->completionself)) {
+        throw new moodle_exception('selfcompletionnotenabled', 'mod_pulse');
+    }
 }
 
 // Approval by selected roles.
@@ -132,7 +145,7 @@ if ($action == 'approve' && $userid) {
     if ($result) {
         $completion = new completion_info($course);
         if ($completion->is_enabled($cm) && $pulse->completionself) {
-            $completion->update_state($cm, COMPLETION_COMPLETE, $userid);
+            $completion->update_state($cm, COMPLETION_COMPLETE, $USER->id);
         }
         redirect(new moodle_url('/course/view.php', ['id' => $course->id]), get_string('markedcomplete', 'mod_pulse'));
     }

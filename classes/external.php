@@ -130,14 +130,14 @@ class external extends \external_api {
     public static function manual_completion($id) {
         global $DB, $USER;
         $params = self::validate_parameters(self::manual_completion_parameters(), ['id' => $id]);
-        $cm = get_coursemodule_from_id('pulse', $params['id']);
-        if (!$cm) {
-            throw new \moodle_exception('invalidcoursemodule');
-        }
+        $cm = get_coursemodule_from_id('pulse', $params['id'], 0, false, MUST_EXIST);
         $context = \context_module::instance($cm->id);
         self::validate_context($context);
         require_capability('mod/pulse:view', $context);
-        $pulse = $DB->get_record('pulse', ['id' => $cm->instance]);
+        $pulse = $DB->get_record('pulse', ['id' => $cm->instance], '*', MUST_EXIST);
+        if (empty($pulse->completionself)) {
+            throw new \moodle_exception('selfcompletionnotenabled', 'mod_pulse');
+        }
         $course = get_course($cm->course);
         $message = '';
         if ($record = $DB->get_record('pulse_completion', ['userid' => $USER->id, 'pulseid' => $cm->instance])) {
