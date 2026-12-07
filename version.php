@@ -29,4 +29,4 @@ $plugin->version = 2026091700;
 $plugin->requires = 2024100700; // Requires Moodle 4.5.
 $plugin->release = 'v2.6';
 $plugin->maturity = MATURITY_STABLE;
-$plugin->supported = [405, 501];
+$plugin->supported = [405, 503];

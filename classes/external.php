@@ -26,13 +26,12 @@ namespace mod_pulse;
 
 defined('MOODLE_INTERNAL') || die();
 
-require_once($CFG->libdir . '/externallib.php');
 require_once($CFG->libdir . '/completionlib.php');
 
 /**
  * Pulse preset external definitions.
  */
-class external extends \external_api {
+class external extends \core_external\external_api {
     /**
      * Create module using selected preset template with the preset configdata.
      *
@@ -40,10 +39,10 @@ class external extends \external_api {
      */
     public static function apply_presets_parameters() {
 
-        return new \external_function_parameters(
+        return new \core_external\external_function_parameters(
             [
-                'contextid' => new \external_value(PARAM_INT, 'The context id for the course'),
-                'formdata' => new \external_value(PARAM_RAW, 'The data from the user notes'),
+                'contextid' => new \core_external\external_value(PARAM_INT, 'The context id for the course'),
+                'formdata' => new \core_external\external_value(PARAM_RAW, 'The data from the user notes'),
             ]
         );
     }
@@ -83,7 +82,7 @@ class external extends \external_api {
      * @return void
      */
     public static function apply_presets_returns() {
-        return new \external_value(PARAM_RAW, 'Count of Page user notes');
+        return new \core_external\external_value(PARAM_RAW, 'Count of Page user notes');
     }
 
     /**
@@ -92,9 +91,9 @@ class external extends \external_api {
      * @return void
      */
     public static function manual_completion_parameters() {
-        return new \external_function_parameters(
+        return new \core_external\external_function_parameters(
             [
-                'id' => new \external_value(PARAM_INT, 'The id for the course module id'),
+                'id' => new \core_external\external_value(PARAM_INT, 'The id for the course module id'),
             ]
         );
     }
@@ -145,9 +144,9 @@ class external extends \external_api {
      * @return array message.
      */
     public static function manual_completion_returns() {
-        return new \external_single_structure(
+        return new \core_external\external_single_structure(
             [
-                'message' => new \external_value(PARAM_TEXT, 'Return message'),
+                'message' => new \core_external\external_value(PARAM_TEXT, 'Return message'),
             ]
         );
     }
