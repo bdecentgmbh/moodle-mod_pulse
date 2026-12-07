@@ -26,10 +26,10 @@ namespace pulseaddon_availability\task;
 
 defined('MOODLE_INTERNAL') || die();
 
-use mod_pulse\addon\util;
-
 require_once($CFG->dirroot . '/mod/pulse/lib/locallib.php');
 require_once($CFG->dirroot . '/mod/pulse/lib/mod_pulse_context_module.php');
+
+use mod_pulse\addon\util;
 use mod_pulse_context_module;
 
 /**
@@ -87,22 +87,28 @@ class availabletime extends \core\task\scheduled_task {
 
             $studentscount = self::get_students_count($instance, $instance->pulse->id);
             if ($studentscount <= $limit && $previousstudentscount + $studentscount < $limit) {
-                $alreadyenabled[] = ' u.id NOT IN (
-                                SELECT pa.userid FROM {pulseaddon_availability} pa
-                                JOIN {pulse} p ON pa.pulseid = p.id
-                                WHERE pulseid = :pulseid AND pa.availabletime > p.timemodified
-                            )';
+                $alreadyenabled = [
+                    ' u.id NOT IN (
+                    SELECT pa.userid FROM {pulseaddon_availability} pa
+                    JOIN {pulse} p ON pa.pulseid = p.id
+                    WHERE pulseid = :pulseid AND pa.availabletime > p.timemodified AND pa.status = 1)',
+                ];
+
+                $joins = ['LEFT JOIN {pulseaddon_availability} palc ON palc.userid = u.id AND palc.pulseid = :pulseid_palc'];
+
                 $students = util::get_enrolled_users_sql(
                     $modulecontext,
                     $cap,
                     0,
                     'u.*',
-                    null,
+                    'COALESCE(palc.lastchecked, 0) ASC',
                     0,
                     $limit,
                     true,
                     $alreadyenabled,
-                    ['pulseid' => $pulseid]
+                    ['pulseid' => $pulseid],
+                    $joins,
+                    ['pulseid_palc' => $pulseid]
                 );
                 $instance->students = $students;
                 // Update the available time.
@@ -125,6 +131,7 @@ class availabletime extends \core\task\scheduled_task {
      * @return int Count of students
      */
     public static function get_students_count($instance, $pulseid) {
+        global $DB;
 
         $modulecontext = mod_pulse_context_module::create_instance_fromrecord($instance->context);
 
@@ -135,9 +142,18 @@ class availabletime extends \core\task\scheduled_task {
         $alreadyenabled[] = '  u.id NOT IN (
                                 SELECT pa.userid FROM {pulseaddon_availability} pa
                                 JOIN {pulse} p ON pa.pulseid = p.id
-                                WHERE pulseid = :pulseid AND pa.availabletime > p.timemodified
+                                WHERE pulseid = :pulseid AND pa.availabletime > p.timemodified AND pa.status = 1
                             )';
 
-        return util::count_enrolled_users_sql($modulecontext, $cap, 0, true, $alreadyenabled, ['pulseid' => $pulseid]);
+        [$sql, $params] = util::count_enrolled_users_sql(
+            $modulecontext,
+            $cap,
+            0,
+            true,
+            $alreadyenabled,
+            ['pulseid' => $pulseid]
+        );
+
+        return $DB->count_records_sql($sql, $params);
     }
 }

@@ -98,17 +98,22 @@ class availability extends \core\task\adhoc_task {
                                     JOIN {pulse} p ON pa.pulseid = p.id
                                     WHERE pulseid = :pulseid AND pa.availabletime > p.timemodified AND pa.status = 1
                                 )';
+
+        $joins = ['LEFT JOIN {pulseaddon_availability} palc ON palc.userid = u.id AND palc.pulseid = :pulseid_palc'];
+
         $students = util::get_enrolled_users_sql(
             $modulecontext,
             $cap,
             0,
             'u.*',
-            null,
+            'COALESCE(palc.lastchecked, 0) ASC',
             0,
             $limit,
             true,
             $alreadyenabled,
-            ['pulseid' => $instance->pulse->id]
+            ['pulseid' => $instance->pulse->id],
+            $joins,
+            ['pulseid_palc' => $instance->pulse->id]
         );
 
         $instance->students = $students;
@@ -159,8 +164,10 @@ class availability extends \core\task\adhoc_task {
                         if ($status != $record->status) {
                             $record->status = $status;
                             $record->availabletime = time();
-                            $DB->update_record('pulseaddon_availability', $record);
                         }
+                        // Always update lastchecked so the round-robin ordering.
+                        $record->lastchecked = time();
+                        $DB->update_record('pulseaddon_availability', $record);
                     } else {
                         $this->prepare_availabilityinsert($pulseid, $userid, $status, $insertrecords);
                     }
@@ -263,6 +270,7 @@ class availability extends \core\task\adhoc_task {
         $record->pulseid = $pulseid;
         $record->userid = $userid;
         $record->availabletime = time();
+        $record->lastchecked = time();
         $insertrecords[] = (array) $record;
     }
 
@@ -279,19 +287,20 @@ class availability extends \core\task\adhoc_task {
         global $DB;
         // Check module availability already added for user.
         if ($record = $DB->get_record('pulseaddon_availability', ['userid' => $userid, 'pulseid' => $pulseid])) {
-            // Only update the availabilty status if both are different.
-            // Otherwise don't need to update anything.
             if ($record->status != $status) {
                 $record->status = $status;
                 $record->availabletime = time();
-                $DB->update_record('pulseaddon_availability', $record);
             }
+            // Always update lastchecked so the round-robin ordering advances this user past others not yet checked.
+            $record->lastchecked = time();
+            $DB->update_record('pulseaddon_availability', $record);
         } else {
             $record = new stdclass();
             $record->status = $status;
             $record->pulseid = $pulseid;
             $record->userid = $userid;
             $record->availabletime = time();
+            $record->lastchecked = time();
             $DB->insert_record('pulseaddon_availability', (array) $record);
         }
     }

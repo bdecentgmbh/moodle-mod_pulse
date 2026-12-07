@@ -35,21 +35,13 @@ function xmldb_pulseaddon_availability_upgrade($oldversion) {
     global $DB;
     $dbman = $DB->get_manager();
 
+    // Called with $oldversion = 0 from install.php to migrate the data of local_pulsepro. Moodle has stored
+    // the plugin version already then, so the steps must not set their savepoints in that case.
+
     if ($oldversion < 2024122604) {
         // Copy data from local_pulsepro_availability to pulseaddon_availability.
         if ($dbman->table_exists('local_pulsepro_availability')) {
-            $sql = "INSERT INTO {pulseaddon_availability}
-                    (pulseid, userid, status, availabletime)
-                    SELECT lpa.pulseid, lpa.userid, lpa.status, lpa.availabletime
-                    FROM {local_pulsepro_availability} lpa
-                    WHERE NOT EXISTS (
-                        SELECT 1
-                        FROM {pulseaddon_availability} pa
-                        WHERE pa.pulseid = lpa.pulseid
-                        AND pa.userid = lpa.userid
-                    )";
-
-            $DB->execute($sql);
+            pulseaddon_availability_migrate_local_pulsepro();
         }
 
         if ($oldversion > 0) {
@@ -71,5 +63,41 @@ function xmldb_pulseaddon_availability_upgrade($oldversion) {
         }
     }
 
+    if ($oldversion < 2024122611) {
+        $table = new xmldb_table('pulseaddon_availability');
+        $field = new xmldb_field('lastchecked', XMLDB_TYPE_INTEGER, '18', null, null, null, null, 'availabletime');
+        if (!$dbman->field_exists($table, $field)) {
+            $dbman->add_field($table, $field);
+        }
+        if ($oldversion > 0) {
+            upgrade_plugin_savepoint(true, 2024122611, 'pulseaddon', 'availability');
+        }
+    }
+
     return true;
+}
+
+/**
+ * Copies the availability records of local_pulsepro that are not in pulseaddon_availability yet.
+ *
+ * Safe to run more than once. local_pulsepro stores availabletime as text, so it is cast to an integer:
+ * PostgreSQL does not convert it implicitly.
+ *
+ * @return void
+ */
+function pulseaddon_availability_migrate_local_pulsepro() {
+    global $DB;
+
+    $sql = "INSERT INTO {pulseaddon_availability}
+            (pulseid, userid, status, availabletime)
+            SELECT lpa.pulseid, lpa.userid, lpa.status, " . $DB->sql_cast_char2int('lpa.availabletime') . "
+            FROM {local_pulsepro_availability} lpa
+            WHERE NOT EXISTS (
+                SELECT 1
+                FROM {pulseaddon_availability} pa
+                WHERE pa.pulseid = lpa.pulseid
+                AND pa.userid = lpa.userid
+            )";
+
+    $DB->execute($sql);
 }

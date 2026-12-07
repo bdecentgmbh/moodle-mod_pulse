@@ -43,3 +43,22 @@ function xmldb_pulseaddon_availability_install() {
 
     return true;
 }
+
+/**
+ * Completes an installation that stopped in xmldb_pulseaddon_availability_install().
+ *
+ * Moodle calls this on the next upgrade while the plugin is still marked as being installed. Earlier
+ * releases could stop in the data migration from local_pulsepro (on PostgreSQL, or with "Cannot downgrade"),
+ * which left the availability data without migration and the scheduled task without registration.
+ * Moodle registers the task after this function.
+ *
+ * @return void
+ */
+function xmldb_pulseaddon_availability_install_recovery() {
+    global $DB;
+
+    if ($DB->get_manager()->table_exists('local_pulsepro_availability')) {
+        require_once(__DIR__ . '/upgrade.php');
+        xmldb_pulseaddon_availability_upgrade(0);
+    }
+}
