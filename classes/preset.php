@@ -535,6 +535,47 @@ class preset extends \moodleform {
     }
 
     /**
+     * Settings of the pulse record that a preset may set: every column except the ones that identify the record.
+     *
+     * @param array $configdata Custom config params data.
+     * @return array The config data limited to these columns.
+     */
+    public static function filter_pulse_fields(array $configdata): array {
+        global $DB;
+        $columns = array_diff(array_keys($DB->get_columns('pulse')), ['id', 'course', 'timemodified']);
+        return array_intersect_key($configdata, array_flip($columns));
+    }
+
+    /**
+     * Settings of the course module that a preset may set, as the activity form offers them.
+     *
+     * @return array List of course_modules columns.
+     */
+    public static function coursemodulefields(): array {
+        return [
+            'visible', 'visibleoncoursepage', 'groupmode', 'groupingid', 'availability', 'showdescription', 'lang',
+            'completion', 'completionview', 'completionexpected', 'completionpassgrade',
+        ];
+    }
+
+    /**
+     * Limit the config data to the course module settings a preset may set, for the course of this preset.
+     *
+     * @param array $configdata Custom config params data.
+     * @return array The course module fields to update.
+     */
+    public function filter_coursemodule_fields(array $configdata): array {
+        global $DB;
+        $record = array_intersect_key($configdata, array_flip(self::coursemodulefields()));
+        // A grouping of another course is ignored.
+        $grouping = ['id' => $record['groupingid'] ?? 0, 'courseid' => $this->courseid];
+        if (!empty($grouping['id']) && !$DB->record_exists('groupings', $grouping)) {
+            unset($record['groupingid']);
+        }
+        return $record;
+    }
+
+    /**
      * Check custom config params has contains any field to update.
      *
      * @param array $configdata Custom configurable fields.
@@ -644,10 +685,12 @@ class preset extends \moodleform {
                     // Update the pro reminder contents.
                     \mod_pulse\extendpro::pulse_extend_instance($pulseid, $configdata, 'pulse_preset_update');
 
-                    if (!empty($configdata)) {
-                        $configdata['id'] = $pulseid;
-                        $configdata['timemodified'] = time();
-                        $DB->update_record('pulse', (object) $configdata);
+                    // Only the activity's own settings, never the columns that tie it to a course.
+                    $pulserecord = self::filter_pulse_fields($configdata);
+                    if (!empty($pulserecord)) {
+                        $pulserecord['id'] = $pulseid;
+                        $pulserecord['timemodified'] = time();
+                        $DB->update_record('pulse', (object) $pulserecord);
                     }
 
                     if (!empty($configdata['options'])) {
@@ -666,9 +709,12 @@ class preset extends \moodleform {
                     // Update course modules.
                     if (!empty($configdata)) {
                         $configdata['id'] = $task->get_moduleid();
-                        $configdata['instance'] = $pulseid;
                         $this->updatemodulesection($configdata);
-                        $DB->update_record('course_modules', $configdata);
+                        $cmrecord = $this->filter_coursemodule_fields($configdata);
+                        if (!empty($cmrecord)) {
+                            $cmrecord['id'] = $task->get_moduleid();
+                            $DB->update_record('course_modules', $cmrecord);
+                        }
                     }
                     // Remove the Database cache.
                     purge_other_caches();
@@ -747,7 +793,7 @@ class preset extends \moodleform {
                     }
 
                     // Add the mod id to new section sequence.
-                    $params = ['course' => $configdata['courseid'], 'section' => $section];
+                    $params = ['course' => $this->courseid, 'section' => $section];
                     if ($newsection = $DB->get_record('course_sections', $params)) {
                         $sequence = ($newsection->sequence) ? explode(',', $newsection->sequence) : [];
                         array_push($sequence, $configdata['id']);

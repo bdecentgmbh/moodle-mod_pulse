@@ -33,6 +33,7 @@ $functions = [
         'type' => 'write',
         'ajax' => true,
         'loginrequired' => true,
+        'capabilities' => 'moodle/course:manageactivities, mod/pulse:addinstance',
     ],
 
     'mod_pulse_manual_completion' => [
@@ -42,5 +43,6 @@ $functions = [
         'type' => 'write',
         'ajax' => true,
         'loginrequired' => true,
+        'capabilities' => 'mod/pulse:view',
     ],
 ];

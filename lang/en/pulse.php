@@ -356,6 +356,7 @@ $string['selectall'] = 'Select all';
 $string['selectpulse'] = 'Select pulse instance';
 $string['selectwithoutins'] = 'Select all without instances';
 $string['self'] = 'Self';
+$string['selfcompletionnotenabled'] = 'Marking this activity as complete is not enabled.';
 $string['selfmarked'] = 'Self marked complete on {$a->date}';
 $string['sendnotificaton'] = 'Send Pulse notification';
 $string['sendnotificaton_help'] = 'If enabled, the invitation will be sent.';
