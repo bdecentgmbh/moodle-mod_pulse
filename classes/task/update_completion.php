@@ -173,10 +173,11 @@ class update_completion extends \core\task\scheduled_task {
                         continue;
                     }
 
-                    if ($user->coursemodulecompletionid === null && $result > 0) { // ADD.
+                    // Add a new completion, or update an existing one.
+                    if ($user->coursemodulecompletionid === null && $result > 0) {
                         pulse_mtrace("-- Added completion [NEW => $result] - user " . $user->id);
                         $completion->update_state($cm, $result, $user->id);
-                    } else if ((int) $user->completionstate !== (int) $result) { // UPDATE.
+                    } else if ((int) $user->completionstate !== (int) $result) {
                         pulse_mtrace("-- Updated completion [OLD => $user->completionstate, NEW => $result] - user " . $user->id);
                         $completion->update_state($cm, $result, $user->id);
                     }

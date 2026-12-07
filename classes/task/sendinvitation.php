@@ -261,7 +261,8 @@ class sendinvitation extends \core\task\adhoc_task {
                 $group = (object) $group;
                 // Check student assigned in any group.
                 if (isset($group->students) && in_array($userid, array_values($group->students))) {
-                    if (!empty($group->sender)) { // Group has any teacher role to send notification.
+                    // Group has any teacher role to send notification.
+                    if (!empty($group->sender)) {
                         return $group->sender;
                     }
                 }

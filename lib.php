@@ -21,6 +21,7 @@
  * @copyright 2021, bdecent gmbh bdecent.de
  * @license   http://www.gnu.org/copyleft/gpl.html GNU GPL v3 or later
  */
+
 use core_user\output\myprofile\tree;
 use mod_pulse\options;
 

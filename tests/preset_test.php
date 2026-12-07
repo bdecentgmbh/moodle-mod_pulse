@@ -80,11 +80,18 @@ final class preset_test extends \advanced_testcase {
      */
     public function test_pulse_create_presets(): void {
         global $DB;
+
+        // The installation creates the presets already, also on the command line. Start without them.
+        $DB->delete_records('pulse_presets');
         \mod_pulse\preset::pulse_create_presets();
 
-        $records = $DB->get_records('pulse_presets');
+        $records = $DB->get_records('pulse_presets', null, 'id');
         $this->assertCount(3, $records);
         $this->assertEquals('Welcome Message', reset($records)->title);
+
+        // Creating them again adds no duplicates.
+        \mod_pulse\preset::pulse_create_presets();
+        $this->assertEquals(3, $DB->count_records('pulse_presets'));
     }
 
     /**
