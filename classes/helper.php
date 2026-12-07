@@ -126,7 +126,7 @@ class helper {
 
                     if (is_array($val)) {
                         $text = $val['text'] ?? '';
-                        $val = format_text($text, $val['format'] ?? FORMAT_HTML, ['trusted' => true, 'noclean' => true]);
+                        $val = format_text($text, $val['format'] ?? FORMAT_HTML);
                     }
 
                     // Placeholder found on the text, then replace with data.
