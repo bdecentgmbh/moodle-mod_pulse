@@ -74,9 +74,10 @@ final class external_test extends \advanced_testcase {
      * @return string
      */
     private function preset_formdata(int $courseid, array $extra = []): string {
+        // Moodle 4.5 sets arg_separator.output to "&amp;", the browser sends "&".
         return http_build_query([
             'presetid' => $this->presetid, 'courseid' => $courseid, 'section' => 0, 'importmethod' => 'save', 'name' => 'Planted',
-        ] + $extra);
+        ] + $extra, '', '&');
     }
 
     /**
