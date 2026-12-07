@@ -97,7 +97,7 @@ class notification {
         }
 
         // Number of notification to send in this que.
-        $limit = get_config('pulse', 'schedulecount') ?: 100;
+        $limit = get_config('mod_pulse', 'schedulecount') ?: 100;
 
         // Final list of select columns, convert to sql mode.
         $select = implode(', ', $select);
