@@ -67,7 +67,9 @@ class sendinvitation extends \core\task\adhoc_task {
         $notification = new \mod_pulse\addon\notification();
         $instances = $notification->get_instances('pl.id = :pulseid', ['pulseid' => $pulseid]);
 
-        $instance = $instances[$pulseid];
+        // No instance is returned for a hidden course or activity, a course that has not started or has ended,
+        // or a deleted pulse. The invitation is not sent then.
+        $instance = $instances[$pulseid] ?? null;
         $this->instance = $instance;
 
         if (empty($instance)) {
