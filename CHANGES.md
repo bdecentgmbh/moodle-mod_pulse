@@ -5,7 +5,7 @@ and `<version>` are `$plugin->release` and `$plugin->version` in version.php. R 
 `v2.7-r3` with release `2.7`), so from R2 on the heading names the R: `## 2.7 R3 (<version>)`. Add the changes of a
 new release at the top of the file before publishing it.
 
-## 2.7 R3 (2026112500)
+## 2.7 R3 (2026112501)
 
 - PLS-1112, PLS-1028: Moodle 5.2 and 5.3 support; Moodle 4.5 or later is required
 - PLS-1112: The last access filter of the approval table failed on Moodle 5.3
@@ -14,7 +14,8 @@ new release at the top of the file before publishing it.
 - PLS-1144: Invitations: the placeholders of a recipient were built as the previous recipient, which could fail with "cannotviewcategory" (#72)
 - PLS-1146: Adding a Pulse activity failed when no role had the capability mod/pulse:sender (#43)
 - PLS-1147: The activity settings failed with themes that use another icon system than FontAwesome (#21)
-- PLS-1148: The link to the course in the welcome preset was wrong (#3)
+- PLS-1148: The link to the course in the welcome preset was wrong (#3). Upgraded sites get the corrected preset unless an admin has changed it (PLS-1164)
+- PLS-1165: On Moodle 5.3, a course could not be deleted after "Apply and Customize" of a preset; the upgrade repairs affected courses
 - PLS-1030: "Completion when available" did not complete the activity for all users it was available to
 - PLS-1018: Deleting one of several enrolments of a user deleted their Pulse completion
 - Placeholders for URLs did not work in links, and placeholders of profile fields with upper case short names stayed empty
