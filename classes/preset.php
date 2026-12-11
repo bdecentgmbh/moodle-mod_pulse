@@ -733,6 +733,9 @@ class preset extends \moodleform {
                 $backupdata['availabilityconditionsjson'] = $backupdata['availability'];
             }
 
+            // The controller was only used to read the preset, nothing is restored. Finish it, otherwise its record waits for
+            // a precheck and Moodle 5.3 refuses to delete the course while it exists (until the backup cleanup, 30 days).
+            $this->controller->set_status(\backup::STATUS_FINISHED_OK);
             $this->controller->destroy();
             if (isset($backupdata['intro'])) {
                 $backupdata['introeditor'] = [
@@ -893,6 +896,102 @@ class preset extends \moodleform {
         }
 
         return $record;
+    }
+
+    /**
+     * Finish the restore controllers that "Apply and Customize" left waiting for a precheck before PLS-1165.
+     *
+     * They only read the preset and never restored anything, but Moodle 5.3 refuses to delete a course while such a
+     * controller exists. Only controllers of a preset directory ("preset" and the preset id) are finished.
+     *
+     * @return int Number of finished controllers.
+     */
+    public static function finish_leftover_restore_controllers(): int {
+        global $CFG, $DB;
+
+        require_once($CFG->dirroot . '/backup/util/includes/restore_includes.php');
+
+        $records = $DB->get_recordset('backup_controllers', [
+            'operation' => 'restore',
+            'status' => \backup::STATUS_NEED_PRECHECK,
+            'interactive' => (int) \backup::INTERACTIVE_NO,
+            'purpose' => \backup::MODE_IMPORT,
+            'execution' => \backup::EXECUTION_INMEDIATE,
+        ], '', 'id, controller');
+        $count = 0;
+        foreach ($records as $record) {
+            // The controller is stored serialized and base64 encoded. Check its temp directory without unserializing it.
+            if (preg_match('/tempdir";s:\d+:"preset\d+";/', base64_decode($record->controller))) {
+                $DB->update_record('backup_controllers', (object) [
+                    'id' => $record->id,
+                    'status' => \backup::STATUS_FINISHED_OK,
+                    'controller' => '',
+                    'timemodified' => time(),
+                ]);
+                $count++;
+            }
+        }
+        $records->close();
+
+        return $count;
+    }
+
+    /**
+     * Preset files shipped by earlier versions that need to be replaced on upgrade, by file name: their content hashes.
+     *
+     * The Welcome Message preset linked to "http://{courseurl}", which gives an empty link (PLS-1148, PLS-1164).
+     */
+    const OUTDATED_PRESET_FILES = [
+        'preset-welcome_message.mbz' => [
+            '0b3b53c845d86ab7e39489e82623558362fe822a', // First version, October 2021.
+            '017503417cbe279b8ed85deae9f28727209a9681', // October 2021 to March 2025.
+            'de096443f258fbfb033e3433dba15e37dde58875', // March 2025 to Pulse 2.7 R2.
+        ],
+    ];
+
+    /**
+     * Replace the stored preset files that an earlier version shipped with the files of this version.
+     *
+     * Presets are only created when they are missing, so an upgrade keeps the stored files. A file is replaced only if it is
+     * exactly a file that an earlier version shipped, so a preset changed by an admin stays as it is. Activities created from
+     * a preset are not changed.
+     *
+     * @return int Number of replaced files.
+     */
+    public static function update_outdated_preset_files(): int {
+        global $CFG, $DB;
+
+        $fs = get_file_storage();
+        $contextid = \context_system::instance()->id;
+        $count = 0;
+        foreach (self::pulse_free_presets() as $preset) {
+            $filename = $preset['preset_template'];
+            $shippedpath = $CFG->dirroot . '/mod/pulse/assets/' . $filename;
+            if (empty(self::OUTDATED_PRESET_FILES[$filename]) || !file_exists($shippedpath)) {
+                continue;
+            }
+            $sql = "SELECT id FROM {pulse_presets} WHERE " . $DB->sql_like('title', ':title');
+            $presetids = $DB->get_fieldset_sql($sql, ['title' => $preset['title']]);
+            foreach ($presetids as $presetid) {
+                $file = $fs->get_file($contextid, 'mod_pulse', 'preset_template', $presetid, '/', $filename);
+                if (!$file || !in_array($file->get_contenthash(), self::OUTDATED_PRESET_FILES[$filename])) {
+                    continue;
+                }
+                $filerecord = [
+                    'contextid' => $contextid,
+                    'component' => 'mod_pulse',
+                    'filearea' => 'preset_template',
+                    'itemid' => $presetid,
+                    'filepath' => '/',
+                    'filename' => $filename,
+                ];
+                $file->delete();
+                $fs->create_file_from_pathname($filerecord, $shippedpath);
+                $count++;
+            }
+        }
+
+        return $count;
     }
 
     /**
