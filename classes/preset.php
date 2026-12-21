@@ -567,6 +567,10 @@ class preset extends \moodleform {
     public function filter_coursemodule_fields(array $configdata): array {
         global $DB;
         $record = array_intersect_key($configdata, array_flip(self::coursemodulefields()));
+        // As in the activity form, only users who may force a language set it.
+        if (!has_capability('moodle/course:setforcedlanguage', \context_course::instance($this->courseid))) {
+            unset($record['lang']);
+        }
         // A grouping of another course is ignored.
         $grouping = ['id' => $record['groupingid'] ?? 0, 'courseid' => $this->courseid];
         if (!empty($grouping['id']) && !$DB->record_exists('groupings', $grouping)) {

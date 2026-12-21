@@ -117,6 +117,29 @@ final class preset_test extends \advanced_testcase {
     }
 
     /**
+     * A preset sets the forced language of the activity only for users who may force a language, as the activity form.
+     * @covers ::filter_coursemodule_fields
+     * @return void
+     */
+    public function test_filter_coursemodule_fields_lang(): void {
+        global $DB;
+        \mod_pulse\preset::pulse_create_presets();
+        $presetid = $DB->get_field_sql('SELECT MIN(id) FROM {pulse_presets}');
+        $preset = new \mod_pulse\preset($presetid, $this->course->id, $this->coursecontext);
+        $configdata = ['lang' => 'en', 'visible' => 1, 'course' => 99];
+
+        // The admin may force a language.
+        $this->assertEquals(['lang' => 'en', 'visible' => 1], $preset->filter_coursemodule_fields($configdata));
+
+        // A teacher without the capability may not.
+        $teacher = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+        $roleid = $DB->get_field('role', 'id', ['shortname' => 'editingteacher']);
+        assign_capability('moodle/course:setforcedlanguage', CAP_PROHIBIT, $roleid, $this->coursecontext->id);
+        $this->setUser($teacher);
+        $this->assertEquals(['visible' => 1], $preset->filter_coursemodule_fields($configdata));
+    }
+
+    /**
      * Test the create pulse activity using the preset method apply and customize with custom configurable params.
      * @covers ::customize_preset
      * @return void
