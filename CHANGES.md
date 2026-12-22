@@ -7,6 +7,7 @@ new release at the top of the file before publishing it.
 
 ## 2.7 R3 (2026112501)
 
+- PLS-1143: Security hardening
 - PLS-1112, PLS-1028: Moodle 5.2 and 5.3 support; Moodle 4.5 or later is required
 - PLS-1112: The last access filter of the approval table failed on Moodle 5.3
 - PLS-1053: New placeholders: start date and end date without times; the course and enrolment date placeholders show the date only, the new date-time variants also the time (#68)
@@ -16,6 +17,7 @@ new release at the top of the file before publishing it.
 - PLS-1147: The activity settings failed with themes that use another icon system than FontAwesome (#21)
 - PLS-1148: The link to the course in the welcome preset was wrong (#3). Upgraded sites get the corrected preset unless an admin has changed it (PLS-1164)
 - PLS-1165: On Moodle 5.3, a course could not be deleted after "Apply and Customize" of a preset; the upgrade repairs affected courses
+- PLS-1137: The invitation task logged a warning for hidden courses and activities, for courses that have not started or have ended, and for deleted activities
 - PLS-1030: "Completion when available" did not complete the activity for all users it was available to
 - PLS-1018: Deleting one of several enrolments of a user deleted their Pulse completion
 - Placeholders for URLs did not work in links, and placeholders of profile fields with upper case short names stayed empty
