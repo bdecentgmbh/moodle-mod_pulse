@@ -535,6 +535,51 @@ class preset extends \moodleform {
     }
 
     /**
+     * Settings of the pulse record that a preset may set: every column except the ones that identify the record.
+     *
+     * @param array $configdata Custom config params data.
+     * @return array The config data limited to these columns.
+     */
+    public static function filter_pulse_fields(array $configdata): array {
+        global $DB;
+        $columns = array_diff(array_keys($DB->get_columns('pulse')), ['id', 'course', 'timemodified']);
+        return array_intersect_key($configdata, array_flip($columns));
+    }
+
+    /**
+     * Settings of the course module that a preset may set, as the activity form offers them.
+     *
+     * @return array List of course_modules columns.
+     */
+    public static function coursemodulefields(): array {
+        return [
+            'visible', 'visibleoncoursepage', 'groupmode', 'groupingid', 'availability', 'showdescription', 'lang',
+            'completion', 'completionview', 'completionexpected', 'completionpassgrade',
+        ];
+    }
+
+    /**
+     * Limit the config data to the course module settings a preset may set, for the course of this preset.
+     *
+     * @param array $configdata Custom config params data.
+     * @return array The course module fields to update.
+     */
+    public function filter_coursemodule_fields(array $configdata): array {
+        global $DB;
+        $record = array_intersect_key($configdata, array_flip(self::coursemodulefields()));
+        // As in the activity form, only users who may force a language set it.
+        if (!has_capability('moodle/course:setforcedlanguage', \context_course::instance($this->courseid))) {
+            unset($record['lang']);
+        }
+        // A grouping of another course is ignored.
+        $grouping = ['id' => $record['groupingid'] ?? 0, 'courseid' => $this->courseid];
+        if (!empty($grouping['id']) && !$DB->record_exists('groupings', $grouping)) {
+            unset($record['groupingid']);
+        }
+        return $record;
+    }
+
+    /**
      * Check custom config params has contains any field to update.
      *
      * @param array $configdata Custom configurable fields.
@@ -644,10 +689,12 @@ class preset extends \moodleform {
                     // Update the pro reminder contents.
                     \mod_pulse\extendpro::pulse_extend_instance($pulseid, $configdata, 'pulse_preset_update');
 
-                    if (!empty($configdata)) {
-                        $configdata['id'] = $pulseid;
-                        $configdata['timemodified'] = time();
-                        $DB->update_record('pulse', (object) $configdata);
+                    // Only the activity's own settings, never the columns that tie it to a course.
+                    $pulserecord = self::filter_pulse_fields($configdata);
+                    if (!empty($pulserecord)) {
+                        $pulserecord['id'] = $pulseid;
+                        $pulserecord['timemodified'] = time();
+                        $DB->update_record('pulse', (object) $pulserecord);
                     }
 
                     if (!empty($configdata['options'])) {
@@ -666,9 +713,12 @@ class preset extends \moodleform {
                     // Update course modules.
                     if (!empty($configdata)) {
                         $configdata['id'] = $task->get_moduleid();
-                        $configdata['instance'] = $pulseid;
                         $this->updatemodulesection($configdata);
-                        $DB->update_record('course_modules', $configdata);
+                        $cmrecord = $this->filter_coursemodule_fields($configdata);
+                        if (!empty($cmrecord)) {
+                            $cmrecord['id'] = $task->get_moduleid();
+                            $DB->update_record('course_modules', $cmrecord);
+                        }
                     }
                     // Remove the Database cache.
                     purge_other_caches();
@@ -687,6 +737,9 @@ class preset extends \moodleform {
                 $backupdata['availabilityconditionsjson'] = $backupdata['availability'];
             }
 
+            // The controller was only used to read the preset, nothing is restored. Finish it, otherwise its record waits for
+            // a precheck and Moodle 5.3 refuses to delete the course while it exists (until the backup cleanup, 30 days).
+            $this->controller->set_status(\backup::STATUS_FINISHED_OK);
             $this->controller->destroy();
             if (isset($backupdata['intro'])) {
                 $backupdata['introeditor'] = [
@@ -747,7 +800,7 @@ class preset extends \moodleform {
                     }
 
                     // Add the mod id to new section sequence.
-                    $params = ['course' => $configdata['courseid'], 'section' => $section];
+                    $params = ['course' => $this->courseid, 'section' => $section];
                     if ($newsection = $DB->get_record('course_sections', $params)) {
                         $sequence = ($newsection->sequence) ? explode(',', $newsection->sequence) : [];
                         array_push($sequence, $configdata['id']);
@@ -850,6 +903,102 @@ class preset extends \moodleform {
     }
 
     /**
+     * Finish the restore controllers that "Apply and Customize" left waiting for a precheck before PLS-1165.
+     *
+     * They only read the preset and never restored anything, but Moodle 5.3 refuses to delete a course while such a
+     * controller exists. Only controllers of a preset directory ("preset" and the preset id) are finished.
+     *
+     * @return int Number of finished controllers.
+     */
+    public static function finish_leftover_restore_controllers(): int {
+        global $CFG, $DB;
+
+        require_once($CFG->dirroot . '/backup/util/includes/restore_includes.php');
+
+        $records = $DB->get_recordset('backup_controllers', [
+            'operation' => 'restore',
+            'status' => \backup::STATUS_NEED_PRECHECK,
+            'interactive' => (int) \backup::INTERACTIVE_NO,
+            'purpose' => \backup::MODE_IMPORT,
+            'execution' => \backup::EXECUTION_INMEDIATE,
+        ], '', 'id, controller');
+        $count = 0;
+        foreach ($records as $record) {
+            // The controller is stored serialized and base64 encoded. Check its temp directory without unserializing it.
+            if (preg_match('/tempdir";s:\d+:"preset\d+";/', base64_decode($record->controller))) {
+                $DB->update_record('backup_controllers', (object) [
+                    'id' => $record->id,
+                    'status' => \backup::STATUS_FINISHED_OK,
+                    'controller' => '',
+                    'timemodified' => time(),
+                ]);
+                $count++;
+            }
+        }
+        $records->close();
+
+        return $count;
+    }
+
+    /**
+     * Preset files shipped by earlier versions that need to be replaced on upgrade, by file name: their content hashes.
+     *
+     * The Welcome Message preset linked to "http://{courseurl}", which gives an empty link (PLS-1148, PLS-1164).
+     */
+    const OUTDATED_PRESET_FILES = [
+        'preset-welcome_message.mbz' => [
+            '0b3b53c845d86ab7e39489e82623558362fe822a', // First version, October 2021.
+            '017503417cbe279b8ed85deae9f28727209a9681', // October 2021 to March 2025.
+            'de096443f258fbfb033e3433dba15e37dde58875', // March 2025 to Pulse 2.7 R2.
+        ],
+    ];
+
+    /**
+     * Replace the stored preset files that an earlier version shipped with the files of this version.
+     *
+     * Presets are only created when they are missing, so an upgrade keeps the stored files. A file is replaced only if it is
+     * exactly a file that an earlier version shipped, so a preset changed by an admin stays as it is. Activities created from
+     * a preset are not changed.
+     *
+     * @return int Number of replaced files.
+     */
+    public static function update_outdated_preset_files(): int {
+        global $CFG, $DB;
+
+        $fs = get_file_storage();
+        $contextid = \context_system::instance()->id;
+        $count = 0;
+        foreach (self::pulse_free_presets() as $preset) {
+            $filename = $preset['preset_template'];
+            $shippedpath = $CFG->dirroot . '/mod/pulse/assets/' . $filename;
+            if (empty(self::OUTDATED_PRESET_FILES[$filename]) || !file_exists($shippedpath)) {
+                continue;
+            }
+            $sql = "SELECT id FROM {pulse_presets} WHERE " . $DB->sql_like('title', ':title');
+            $presetids = $DB->get_fieldset_sql($sql, ['title' => $preset['title']]);
+            foreach ($presetids as $presetid) {
+                $file = $fs->get_file($contextid, 'mod_pulse', 'preset_template', $presetid, '/', $filename);
+                if (!$file || !in_array($file->get_contenthash(), self::OUTDATED_PRESET_FILES[$filename])) {
+                    continue;
+                }
+                $filerecord = [
+                    'contextid' => $contextid,
+                    'component' => 'mod_pulse',
+                    'filearea' => 'preset_template',
+                    'itemid' => $presetid,
+                    'filepath' => '/',
+                    'filename' => $filename,
+                ];
+                $file->delete();
+                $fs->create_file_from_pathname($filerecord, $shippedpath);
+                $count++;
+            }
+        }
+
+        return $count;
+    }
+
+    /**
      * Create presets during the plugin installation and upgradation.
      *
      * @param array $presets List of presets with details.
@@ -858,21 +1007,24 @@ class preset extends \moodleform {
      */
     public static function pulse_create_presets($presets = [], $pro = false) {
         global $DB, $CFG;
-        if (!isloggedin() || isguestuser()) {
-            return [];
-        }
+
         $fs = get_file_storage();
         if (empty($presets)) {
             $presets = self::pulse_free_presets();
         }
         foreach ($presets as $key => $preset) {
             $sql = "SELECT id FROM {pulse_presets} WHERE " . $DB->sql_like('title', ':title');
-            if ($DB->record_exists_sql($sql, ['title' => $preset['title']])) {
-                continue;
-            }
+            $existingid = $DB->get_field_sql($sql, ['title' => $preset['title']]);
             $file = $preset['preset_template'];
-            $preset['preset_template'] = file_get_unused_draft_itemid();
-            $presetid = $DB->insert_record('pulse_presets', $preset);
+
+            if ($existingid) {
+                $presetid = $existingid;
+            } else {
+                // The field only holds a draft item id. Installations and upgrades on the command line have no user
+                // for a draft area, and the files are stored under the preset id anyway.
+                $preset['preset_template'] = (isloggedin() && !isguestuser()) ? file_get_unused_draft_itemid() : 0;
+                $presetid = $DB->insert_record('pulse_presets', $preset);
+            }
 
             $filerecord = new stdClass();
             $filerecord->component = 'mod_pulse';
@@ -897,9 +1049,14 @@ class preset extends \moodleform {
                 } else {
                     $backuppath = $CFG->dirroot . "/mod/pulse/assets/$file";
                 }
-                $fs->create_file_from_pathname($filerecord, $backuppath);
+                if (file_exists($backuppath)) {
+                    $fs->create_file_from_pathname($filerecord, $backuppath);
+                }
             }
-            $created[] = $presetid;
+
+            if (!$existingid) {
+                $created[] = $presetid;
+            }
         }
         return (isset($created)) ? $created : [];
     }

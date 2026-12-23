@@ -48,7 +48,7 @@ Feature: View activity completion information in the pulse activity
     When I log in as "student1"
     And I am on "Course 1" course homepage
     And I should see "Test pulse 1"
-    Then the "Restriction met" "auto" completion condition of "Test pulse 1" is displayed as "done"
+    Then the "Completion when available: met" "auto" completion condition of "Test pulse 1" is displayed as "done"
 
   @javascript
   Scenario: Use manual mark as complete completion

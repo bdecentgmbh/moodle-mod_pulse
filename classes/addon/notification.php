@@ -97,7 +97,7 @@ class notification {
         }
 
         // Number of notification to send in this que.
-        $limit = get_config('pulse', 'schedulecount') ?: 100;
+        $limit = get_config('mod_pulse', 'tasklimituser') ?: 100;
 
         // Final list of select columns, convert to sql mode.
         $select = implode(', ', $select);
@@ -198,7 +198,7 @@ class notification {
         $instance->type = 'invitation';
         $this->instance = $instance;
 
-        $limit = get_config('mod_pulse', 'schedulecount') ?: 100;
+        $limit = get_config('mod_pulse', 'tasklimituser') ?: 100;
         $context = \context_module::instance($this->instance->context->instanceid);
 
         $cap = 'mod/pulse:notifyuser';
@@ -224,7 +224,7 @@ class notification {
                 WHERE rc.capability = :capability ";
         $roles = $DB->get_records_sql($rolesql, ['capability' => 'mod/pulse:notifyuser']);
         $roles = array_column($roles, 'roleid');
-        [$roleinsql, $roleinparams] = $DB->get_in_or_equal($roles, SQL_PARAMS_NAMED, 'roleins');
+        [$roleinsql, $roleinparams] = $DB->get_in_or_equal($roles, SQL_PARAMS_NAMED, 'roleins', true, 0);
 
         $contextlevel = explode('/', $this->instance->context->path);
         [$insql, $inparams] = $DB->get_in_or_equal(array_filter($contextlevel), SQL_PARAMS_NAMED, 'ins');

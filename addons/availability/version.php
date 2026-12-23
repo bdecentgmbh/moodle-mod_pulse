@@ -26,10 +26,10 @@ defined('MOODLE_INTERNAL') || die();
 
 $plugin->component    = 'pulseaddon_availability';
 $plugin->release      = '1.0';
-$plugin->version      = 2024122607;
+$plugin->version      = 2024122611;
 $plugin->requires     = 2021051700; // Moodle 3.11.
 $plugin->maturity     = MATURITY_STABLE;
-$plugin->supported    = [401, 405];
+$plugin->supported    = [401, 503];
 $plugin->dependencies = [
     'mod_pulse' => 2024101206,
 ];

@@ -25,8 +25,10 @@
 defined('MOODLE_INTERNAL') || die();
 
 $plugin->component = 'mod_pulse';
-$plugin->version = 2026032501;
+// Below 2026112600, so a site that switches to Pulse Pro 2.7 or later runs its upgrade step 2026112600
+// (approval status, presets). Pulse and Pulse Pro share the component mod_pulse.
+$plugin->version = 2026112501;
 $plugin->requires = 2024100700; // Requires Moodle 4.5.
-$plugin->release = 'v2.6';
+$plugin->release = '2.7';
 $plugin->maturity = MATURITY_STABLE;
-$plugin->supported = [405, 501];
+$plugin->supported = [405, 503];

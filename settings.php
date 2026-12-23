@@ -38,11 +38,12 @@ if ($ADMIN->fulltree) {
         false
     ));
 
+    // Same setting as in Pulse Pro, so the value stays when a site switches to Pulse Pro.
     $settings->add(new admin_setting_configtext(
-        'mod_pulse/schedulecount',
+        'mod_pulse/tasklimituser',
         get_string('tasklimituser', 'pulse'),
         get_string('tasklimituserdesc', 'pulse'),
-        500,
+        100,
         PARAM_INT
     ));
 

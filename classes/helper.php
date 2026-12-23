@@ -68,12 +68,22 @@ class helper {
         require_once($CFG->dirroot . '/mod/pulse/lib/vars.php');
         require_once($CFG->dirroot . '/user/profile/lib.php');
 
+        // Decode URL-encoded pulse placeholders: the editor stores href="{courseurl}" as href="%7Bcourseurl%7D".
+        if (!empty($templatetext)) {
+            $urlnames = array_map(function ($n) {
+                return preg_quote($n, '/');
+            }, pulse_email_vars::url_placeholders());
+            $templatetext = preg_replace('/(%7B)(' . implode('|', $urlnames) . ')(%7D)/i', '{$2}', $templatetext);
+        }
+
         // Load user profile field data.
         $newuser = (object) ['id' => !empty($user->id) ? $user->id : $USER->id];
         profile_load_data($newuser);
         // Make the profile custom field data to separate element of the user object.
+        // Make the profile field keys to lower case (the placeholders are looked up in lower case) and remove
+        // the 'profile_field_' prefix.
         $newuserkeys = array_map(function ($value) {
-            return str_replace('profile_field_', '', $value);
+            return strtolower(str_replace('profile_field_', '', $value));
         }, array_keys((array) $newuser));
 
         $user->profilefield = (object) array_combine($newuserkeys, (array) $newuser);
@@ -97,9 +107,10 @@ class helper {
         $sender = $sender ? $sender : core_user::get_support_user(); // Support user.
         $amethods = pulse_email_vars::vars('all'); // List of available placeholders.
         // Get formatted name of the category.
-        $course->category = is_number($course->category)
-            ? core_course_category::get($course->category)->get_formatted_name() : $course->category;
-
+        if (is_number($course->category)) {
+            $category = core_course_category::get($course->category, IGNORE_MISSING);
+            $course->category = $category ? $category->get_formatted_name() : '';
+        }
         $vars = new pulse_email_vars($user, $course, $sender, $mod, $conditionvars, $type);
 
         foreach ($amethods as $varscat => $placeholders) {
@@ -126,7 +137,7 @@ class helper {
 
                     if (is_array($val)) {
                         $text = $val['text'] ?? '';
-                        $val = format_text($text, $val['format'] ?? FORMAT_HTML, ['trusted' => true, 'noclean' => true]);
+                        $val = format_text($text, $val['format'] ?? FORMAT_HTML);
                     }
 
                     // Placeholder found on the text, then replace with data.
@@ -403,8 +414,14 @@ class helper {
 
                     $buttontext = self::get_not_complete_state_button_text($pulse->completionbtntext);
                     $selfcomplete = !$pulse->completionbtnconfirmation ?
-                        new moodle_url('/mod/pulse/approve.php', ['cmid' => $moduleid, 'action' => 'selfcomplete']) :
-                        'javascript:void(0);';
+                        new moodle_url(
+                            '/mod/pulse/approve.php',
+                            [
+                                'cmid' => $moduleid,
+                                'action' => 'selfcomplete',
+                                'sesskey' => sesskey(),
+                            ]
+                        ) : 'javascript:void(0);';
                     $selfmarklink = html_writer::link(
                         $selfcomplete,
                         $buttontext,
@@ -804,5 +821,34 @@ class helper {
         }
 
         return '';
+    }
+
+    /**
+     * Returns the SQL condition for the last access filter of the user tables.
+     *
+     * Moodle 5.3 moved user_get_user_lastaccess_sql() and user_get_course_lastaccess_sql() to \core\user and
+     * deprecated them; Moodle 4.5 to 5.2 only have the functions.
+     *
+     * @param string $type 'user' for the last access to the site, 'course' for the last access to the course.
+     * @param int|null $accesssince Timestamp of the last access to filter by.
+     * @param string $tableprefix Alias of the user or user_lastaccess table.
+     * @param bool $haveaccessed Whether to match the users who have accessed since then.
+     * @return string
+     */
+    public static function lastaccess_sql(
+        string $type,
+        ?int $accesssince,
+        string $tableprefix,
+        bool $haveaccessed = false
+    ): string {
+        global $CFG;
+
+        $method = "get_{$type}_lastaccess_sql";
+        if (method_exists(\core\user::class, $method)) {
+            return \core\user::$method($accesssince, $tableprefix, $haveaccessed);
+        }
+        require_once($CFG->dirroot . '/user/lib.php');
+        $function = "user_get_{$type}_lastaccess_sql";
+        return $function($accesssince, $tableprefix, $haveaccessed);
     }
 }

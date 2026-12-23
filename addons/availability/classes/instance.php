@@ -59,6 +59,10 @@ class instance extends \mod_pulse\addon\base {
 
         $userid = $event->relateduserid; // Unenrolled user id.
         $courseid = $event->courseid;
+        if (is_enrolled(\context_course::instance($courseid), $userid)) {
+            return;
+        }
+
         $list = \mod_pulse\helper::course_instancelist($courseid);
 
         if (!empty($list)) {

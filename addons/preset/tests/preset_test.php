@@ -80,8 +80,10 @@ final class preset_test extends \advanced_testcase {
     public function test_create_demo_preset(): void {
         global $DB;
 
+        // The installation creates the presets already, also on the command line. Start without them.
+        $DB->delete_records('pulse_presets');
         \pulseaddon_preset\instance::create_presets();
-        $records = $DB->get_records('pulse_presets');
+        $records = $DB->get_records('pulse_presets', null, 'id');
         $this->assertCount(2, $records);
         $this->assertEquals('Demo pro preset 1', reset($records)->title);
     }

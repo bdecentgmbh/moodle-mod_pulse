@@ -295,7 +295,7 @@ class approveuser_search extends \core_user\table\participants_search {
         if ($isfrontpage) {
             $outerselect = "SELECT u.lastaccess $userfieldssql";
             if ($accesssince) {
-                $wheres[] = user_get_user_lastaccess_sql($accesssince, 'u', $matchaccesssince);
+                $wheres[] = \mod_pulse\helper::lastaccess_sql('user', $accesssince, 'u', $matchaccesssince);
             }
         } else {
             $outerselect = "SELECT COALESCE(ul.timeaccess, 0) AS lastaccess $userfieldssql";
@@ -303,7 +303,7 @@ class approveuser_search extends \core_user\table\participants_search {
             $outerjoins[] = 'LEFT JOIN {user_lastaccess} ul ON (ul.userid = u.id AND ul.courseid = :courseid2)';
             $params['courseid2'] = $this->course->id;
             if ($accesssince) {
-                $wheres[] = user_get_course_lastaccess_sql($accesssince, 'ul', $matchaccesssince);
+                $wheres[] = \mod_pulse\helper::lastaccess_sql('course', $accesssince, 'ul', $matchaccesssince);
             }
 
             // Make sure we only ever fetch users in the course (regardless of enrolment filters).

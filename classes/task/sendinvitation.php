@@ -67,7 +67,9 @@ class sendinvitation extends \core\task\adhoc_task {
         $notification = new \mod_pulse\addon\notification();
         $instances = $notification->get_instances('pl.id = :pulseid', ['pulseid' => $pulseid]);
 
-        $instance = $instances[$pulseid];
+        // No instance is returned for a hidden course or activity, a course that has not started or has ended,
+        // or a deleted pulse. The invitation is not sent then.
+        $instance = $instances[$pulseid] ?? null;
         $this->instance = $instance;
 
         if (empty($instance)) {
@@ -200,17 +202,22 @@ class sendinvitation extends \core\task\adhoc_task {
             $messagehtml = file_rewrite_pluginfile_urls($messagehtml, 'pluginfile.php', $context->id, 'mod_pulse', $filearea, 0);
 
             // Set current student as user, filtercodes plugin uses current User data.
+            // Return to the previous user right after formatting, otherwise the placeholders of the next
+            // recipient and the sending would run as this recipient.
             \core\session\manager::set_user($user);
-            if (isset($user->lang)) {
-                $oldforcelang = force_current_language($user->lang); // Force the session lang to user lang.
-            }
-            // Format filter supports. filter the enabled filters.
-            $subject = format_text($subject, FORMAT_HTML);
-            $messagehtml = format_text($messagehtml, FORMAT_HTML);
-            $messageplain = html_to_text($messagehtml); // Plain text.
-            // After format the message and subject return back to previous lang.
-            if (isset($oldforcelang)) {
-                force_current_language($oldforcelang);
+            // Force the session lang to user lang.
+            $oldforcelang = isset($user->lang) ? force_current_language($user->lang) : null;
+            try {
+                // Format filter supports. filter the enabled filters.
+                $subject = format_text($subject, FORMAT_HTML);
+                $messagehtml = format_text($messagehtml, FORMAT_HTML);
+                $messageplain = html_to_text($messagehtml); // Plain text.
+            } finally {
+                // After format the message and subject return back to previous lang and user.
+                if ($oldforcelang !== null) {
+                    force_current_language($oldforcelang);
+                }
+                \core\session\manager::set_user($currentuser);
             }
 
             // Send message to user.
@@ -237,8 +244,6 @@ class sendinvitation extends \core\task\adhoc_task {
                 }
                 $transaction->allow_commit();
             } catch (\Exception $e) {
-                // Return to current USER.
-                \core\session\manager::set_user($currentuser);
                 $transaction->rollback($e);
             }
         }
@@ -261,7 +266,8 @@ class sendinvitation extends \core\task\adhoc_task {
                 $group = (object) $group;
                 // Check student assigned in any group.
                 if (isset($group->students) && in_array($userid, array_values($group->students))) {
-                    if (!empty($group->sender)) { // Group has any teacher role to send notification.
+                    // Group has any teacher role to send notification.
+                    if (!empty($group->sender)) {
                         return $group->sender;
                     }
                 }
@@ -286,7 +292,7 @@ class sendinvitation extends \core\task\adhoc_task {
         $roles = $DB->get_records_sql($rolesql, ['capability' => 'mod/pulse:sender']);
         $roles = array_column($roles, 'roleid');
 
-        [$roleinsql, $roleinparams] = $DB->get_in_or_equal($roles);
+        [$roleinsql, $roleinparams] = $DB->get_in_or_equal($roles, SQL_PARAMS_QM, 'param', true, 0);
         $contextid = \context_course::instance($courseid)->id;
         $usersql = "SELECT eu1_u.*, ra.*
         FROM {user} eu1_u

@@ -67,11 +67,16 @@ class eventobserver {
 
         require_once($CFG->dirroot . '/mod/pulse/lib.php');
 
+        $userid = $event->relateduserid; // Unenrolled user id.
+        $courseid = $event->courseid;
+        // Keep the records while the user is still enrolled in the course with another enrolment method.
+        if (is_enrolled(\context_course::instance($courseid), $userid)) {
+            return true;
+        }
+
         // Pulse extend enrolment deleted event.
         extendpro::pulse_extend_general('event_user_enrolment_deleted', ['event' => $event]);
 
-        $userid = $event->relateduserid; // Unenrolled user id.
-        $courseid = $event->courseid;
         // Retrive list of pulse instance added in course.
         $list = \mod_pulse\helper::course_instancelist($courseid);
         if (!empty($list)) {

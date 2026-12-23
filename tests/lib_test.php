@@ -155,6 +155,23 @@ final class lib_test extends \advanced_testcase {
     }
 
     /**
+     * Test the support user sends when no role has the sender capability (GitHub #43).
+     * @covers \mod_pulse\task\sendinvitation::get_sender
+     * @return void
+     */
+    public function test_course_sender_without_sender_roles(): void {
+        global $DB;
+        $user = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+        $DB->delete_records('role_capabilities', ['capability' => 'mod/pulse:sender']);
+
+        $contacts = \mod_pulse\task\sendinvitation::get_sender($this->course->id);
+        $this->assertEmpty($contacts);
+        $sender = \mod_pulse\task\sendinvitation::find_user_sender($contacts, $user->id);
+        $this->assertEquals(\core_user::get_support_user()->id, $sender->id);
+    }
+
+    /**
      * Test pulse email placeholder filters function.
      * @covers ::update_emailvars
      * @return void
@@ -176,6 +193,109 @@ final class lib_test extends \advanced_testcase {
         );
         $actualcontent = "Mail to testuser1@test.com - mail from sender1@test.com content";
         $this->assertEquals($actualcontent, $template);
+    }
+
+    /**
+     * Test the course and enrolment date placeholders render date-only and date-time variants.
+     * @covers ::update_emailvars
+     * @return void
+     */
+    public function test_pulse_date_placeholders(): void {
+        global $DB;
+
+        $coursestart = make_timestamp(2026, 9, 17, 14, 30);
+        $courseend = make_timestamp(2026, 12, 18, 16, 45);
+        $enrolstart = make_timestamp(2026, 10, 1, 9, 15);
+        $enrolend = make_timestamp(2026, 11, 30, 18, 0);
+
+        $course = $this->getDataGenerator()->create_course(['startdate' => $coursestart, 'enddate' => $courseend]);
+        $user = $this->getDataGenerator()->create_and_enrol($course, 'student', null, 'manual', $enrolstart, $enrolend);
+        $sender = $this->getDataGenerator()->create_and_enrol($course, 'editingteacher');
+
+        $templatetext = "{Course_Startdate}|{Course_Enddate}|{Course_Startdatetime}|{Course_Enddatetime}|"
+            . "{Enrolment_Startdate}|{Enrolment_Enddate}|{Enrolment_Startdatetime}|{Enrolment_Enddatetime}";
+        [$subject, $template] = \mod_pulse\helper::update_emailvars(
+            $templatetext,
+            '',
+            $course,
+            $user,
+            $this->cm,
+            $sender
+        );
+
+        $expected = implode('|', [
+            userdate($coursestart, get_string('strftimedate', 'langconfig')),
+            userdate($courseend, get_string('strftimedate', 'langconfig')),
+            userdate($coursestart),
+            userdate($courseend),
+            userdate($enrolstart, get_string('strftimedatefullshort', 'langconfig')),
+            userdate($enrolend, get_string('strftimedatefullshort', 'langconfig')),
+            userdate($enrolstart, get_string('strftimedatetimeshort', 'langconfig')),
+            userdate($enrolend, get_string('strftimedatetimeshort', 'langconfig')),
+        ]);
+        $this->assertEquals($expected, $template);
+
+        // Date-only placeholders must not contain the time of day.
+        [$datesonly] = explode('|', $template, 3);
+        $this->assertStringNotContainsString('2:30', $datesonly);
+
+        // Empty course dates render blank, missing enrolment end date renders the placeholder string.
+        $DB->set_field('course', 'enddate', 0, ['id' => $course->id]);
+        $DB->set_field('user_enrolments', 'timeend', 0, ['userid' => $user->id]);
+        $course = get_course($course->id);
+        [$subject, $template] = \mod_pulse\helper::update_emailvars(
+            "{Course_Enddate}|{Course_Enddatetime}|{Enrolment_Enddate}|{Enrolment_Enddatetime}",
+            '',
+            $course,
+            $user,
+            $this->cm,
+            $sender
+        );
+        $empty = get_string('enrolmentemptyenddate', 'mod_pulse');
+        $this->assertEquals("||{$empty}|{$empty}", $template);
+    }
+
+    /**
+     * Test URL placeholders are replaced also when the editor stored them URL-encoded in a link.
+     * @covers \mod_pulse\helper::update_emailvars
+     * @return void
+     */
+    public function test_pulse_url_placeholder_in_link(): void {
+        $user = $this->getDataGenerator()->create_user();
+        [, $template] = \mod_pulse\helper::update_emailvars(
+            '<a href="%7Bcourseurl%7D">Course</a>',
+            '',
+            $this->course,
+            $user,
+            $this->cm,
+            $user
+        );
+        $courseurl = new \moodle_url('/course/view.php', ['id' => $this->course->id]);
+        $this->assertStringContainsString('href="' . $courseurl->out(false) . '"', $template);
+    }
+
+    /**
+     * Test the completion records stay while the user is still enrolled with another method.
+     * @covers \mod_pulse\eventobserver::user_enrolment_deleted
+     * @return void
+     */
+    public function test_user_enrolment_deleted_other_enrolment(): void {
+        global $DB;
+        $user = $this->getDataGenerator()->create_and_enrol($this->course, 'student');
+        $selfplugin = enrol_get_plugin('self');
+        $selfinstance = $DB->get_record('enrol', ['courseid' => $this->course->id, 'enrol' => 'self'], '*', MUST_EXIST);
+        $selfplugin->enrol_user($selfinstance, $user->id);
+        $record = ['userid' => $user->id, 'pulseid' => $this->module->id, 'selfcompletion' => 1, 'timemodified' => time()];
+        $DB->insert_record('pulse_completion', $record);
+
+        // Removing one of two enrolments keeps the records.
+        $selfplugin->unenrol_user($selfinstance, $user->id);
+        $this->assertTrue($DB->record_exists('pulse_completion', ['userid' => $user->id, 'pulseid' => $this->module->id]));
+
+        // Removing the last enrolment deletes them.
+        $manualinstance = $DB->get_record('enrol', ['courseid' => $this->course->id, 'enrol' => 'manual'], '*', MUST_EXIST);
+        enrol_get_plugin('manual')->unenrol_user($manualinstance, $user->id);
+        $this->assertFalse($DB->record_exists('pulse_completion', ['userid' => $user->id, 'pulseid' => $this->module->id]));
     }
 
     /**
@@ -233,6 +353,28 @@ final class lib_test extends \advanced_testcase {
             // Check the message body is same as intro content.
             $this->assertEquals($this->intro, $fullmessage);
         }
+    }
+
+    /**
+     * Test the invitations return to the cron user after each recipient (GitHub #72, #60).
+     *
+     * @covers \mod_pulse\task\sendinvitation::send_notification
+     * @return void
+     */
+    public function test_pulse_sending_restores_user(): void {
+        global $USER;
+        $this->getDataGenerator()->create_and_enrol($this->course, 'student', ['username' => 'student1']);
+        $this->getDataGenerator()->create_and_enrol($this->course, 'student', ['username' => 'student2']);
+        $adminid = $USER->id;
+        // Mark the students as available, invitations are only sent to available users.
+        (new \pulseaddon_availability\task\availabletime())->execute();
+        \phpunit_util::run_all_adhoc_tasks();
+
+        $task = $this->send_message();
+
+        $this->assertCount(2, $task['messages']);
+        // The placeholders of the next recipient must not be built as the previous recipient.
+        $this->assertEquals($adminid, $USER->id);
     }
 
     /**
@@ -299,6 +441,37 @@ final class lib_test extends \advanced_testcase {
         if ($messages) {
             $this->assertCount(1, $messages);
         }
+    }
+
+    /**
+     * Test the user placeholders render dates and the language readable.
+     * @covers ::update_emailvars
+     * @return void
+     */
+    public function test_pulse_user_placeholders_readable(): void {
+        global $DB;
+
+        $firstaccess = make_timestamp(2026, 4, 20, 8, 15);
+        $user = $this->getDataGenerator()->create_user(['lang' => 'en']);
+        $DB->set_field('user', 'firstaccess', $firstaccess, ['id' => $user->id]);
+        $user = \core_user::get_user($user->id);
+        $sender = $this->getDataGenerator()->create_and_enrol($this->course, 'editingteacher');
+
+        $templatetext = "{User_Firstaccess}|{User_Lang}";
+        $language = get_string_manager()->get_list_of_translations()['en'];
+        $expected = implode('|', [userdate($firstaccess), $language]);
+
+        [$subject, $template] = \mod_pulse\helper::update_emailvars(
+            $templatetext,
+            '',
+            $this->course,
+            $user,
+            $this->cm,
+            $sender
+        );
+        $this->assertEquals($expected, $template);
+        // The record of the caller keeps the timestamp.
+        $this->assertEquals($firstaccess, $user->firstaccess);
     }
 }
 

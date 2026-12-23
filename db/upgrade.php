@@ -200,5 +200,29 @@ function xmldb_pulse_upgrade($oldversion) {
         upgrade_mod_savepoint(true, 2024122701, 'pulse');
     }
 
+    if ($oldversion < 2026112500) {
+        // The users per task limit is stored as mod_pulse/tasklimituser, as in Pulse Pro (it was mod_pulse/schedulecount).
+        $limit = get_config('mod_pulse', 'schedulecount');
+        if ($limit !== false && get_config('mod_pulse', 'tasklimituser') === false) {
+            set_config('tasklimituser', $limit, 'mod_pulse');
+        }
+        unset_config('schedulecount', 'mod_pulse');
+
+        upgrade_mod_savepoint(true, 2026112500, 'pulse');
+    }
+
+    if ($oldversion < 2026112501) {
+        // Before PLS-1165, "Apply and Customize" of a preset left a restore controller waiting for a precheck, which blocks
+        // the deletion of the course on Moodle 5.3. Finish these controllers.
+        \mod_pulse\preset::finish_leftover_restore_controllers();
+
+        // Presets are only created when they are missing, so upgraded sites kept the Welcome Message preset with the empty
+        // course link (PLS-1164). Replace the preset files that are unchanged since an earlier version shipped them.
+        // Pulse Pro repeats both in its own steps, which is harmless after a switch to Pulse Pro.
+        \mod_pulse\preset::update_outdated_preset_files();
+
+        upgrade_mod_savepoint(true, 2026112501, 'pulse');
+    }
+
     return true;
 }
